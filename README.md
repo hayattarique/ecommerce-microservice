@@ -80,8 +80,8 @@ flowchart LR
 
 **Reading the diagram:** solid lines run today; dashed lines and boxes are scaffolded or in progress.
 Not drawn, to keep it readable: every service registers with **Eureka** (`discovery-server`, :8761)
-and exports traces to **Jaeger** (:16686); `user-service` loads its properties from the
-**config server** (:8888) at startup.
+and exports traces to **Jaeger** (:16686); `auth-service` and `user-service` load their properties
+from the **config server** (:8888) at startup, finding it in Eureka as `CONFIG-SERVER`.
 
 **Key decisions**
 
@@ -117,7 +117,7 @@ and exports traces to **Jaeger** (:16686); `user-service` loads its properties f
 | `utility-service` | — | Shared library: security auto-configuration, error contract, response envelope | ✅ |
 | `product-service` | 9093 | Product catalogue | 🧱 Scaffolded |
 | `ai-service` | 9094 | AI assistant — LangChain4j, tools, agents | 🚧 In progress |
-| `config-server` | 8888 | Central configuration — serves each service's properties from the Git repo [`ecommerce-config-repo`](https://github.com/hayattarique/ecommerce-config-repo) (`dev` branch); `user-service` already loads from it | 🚧 In progress |
+| `config-server` | 8888 | Central configuration — serves each service's properties from the Git repo [`ecommerce-config-repo`](https://github.com/hayattarique/ecommerce-config-repo) (`dev` branch); `auth-service` and `user-service` already load from it | 🚧 In progress |
 
 ---
 
@@ -199,6 +199,8 @@ mvn -f config-server/pom.xml clean package
 **3. Set the local profile and the config-repo token.** Every `application.properties` defaults to
 `dev`; the `local` profile points at `localhost:5432`. The config server clones the private
 `ecommerce-config-repo` over HTTPS, so it needs a GitHub token with read access to that repo.
+`auth-service`'s local database, JWT and admin-seeder settings are no longer in its
+`application-local.properties` — the config server serves them from that repo.
 
 ```bash
 export SPRING_PROFILES_ACTIVE=local
@@ -213,16 +215,20 @@ export GIT_ACCESS_TOKEN=<github-token-with-read-access>
 | # | Service | Port | Why this order |
 |---|---|---|---|
 | 1 | `discovery-server` | 8761 | Everything else registers here |
-| 2 | `config-server` | 8888 | `user-service` will not start without it (it imports `configserver:` with no `optional:`) |
+| 2 | `config-server` | 8888 | `auth-service` and `user-service` will not start without it: both import `configserver:` with no `optional:` and look it up in Eureka, so wait until `CONFIG-SERVER` shows on http://localhost:8761 |
 | 3 | `user-service` | 9092 | `auth-service` calls it during login |
 | 4 | `auth-service` | 9091 | |
 | 5 | `gateway` | 9999 | Last, so routes resolve immediately |
 | 6 | `ai-service` *(optional)* | 9094 | Needs `export OPEN_AI_KEY=sk-...` first |
 
-Check the config server before starting `user-service`:
+Check the config server before starting `user-service` and `auth-service`:
 
 ```bash
 curl http://localhost:8888/USER-SERVICE/local
+```
+
+```bash
+curl http://localhost:8888/AUTH-SERVICE/local
 ```
 
 **5. Try it**
@@ -344,8 +350,8 @@ over service APIs · ⬜ specialist agents + a router agent · ⬜ per-user conv
 ⬜ gateway route · ⬜ RAG over the product catalogue · ⬜ guardrails and usage limits
 
 **Platform hardening** — ✅ Jenkins CI/CD · ✅ health-gated deploys · ✅ ShedLock scheduling ·
-⬜ integration tests with Testcontainers · 🚧 Config Server (Git backend; `user-service` connected,
-the other services next) · ⬜ secrets in AWS Secrets Manager ·
+⬜ integration tests with Testcontainers · 🚧 Config Server (Git backend; `auth-service` and
+`user-service` connected, the other services next) · ⬜ secrets in AWS Secrets Manager ·
 ⬜ Resilience4j · ⬜ gateway rate limiting · ⬜ Docker Compose · ⬜ zero-downtime deploys
 
 **Business services** — 🧱 product · ⬜ category & inventory · ⬜ cart, order, payment · ⬜ notification
