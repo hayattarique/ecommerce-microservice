@@ -131,6 +131,10 @@ the same port) and `buildDiscarder` (keeps the last 15 builds).
 (username + GitHub token). The pipeline exposes them as `GIT_USER` and `GIT_PASSWORD`, which
 `application-dev.properties` reads to clone `ecommerce-config-repo`.
 
+**Deploy `config-server` before `auth-service` and `user-service`.** Both import `configserver:`
+with no `optional:` and find it in Eureka as `CONFIG-SERVER`, so if it is not up and registered,
+they fail at startup and their **Health check** stage fails the build.
+
 ## Deploys are gated on health, not on a sleep
 
 The naive version of this — sleep 30 seconds, then check the process is alive — reports success for a
